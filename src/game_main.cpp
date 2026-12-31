@@ -26,10 +26,12 @@ struct Enemy {
 };
 struct Weapon { std::wstring name=L"Pistola"; int pellets=1,mag=12; float rate=3.0f; };
 struct Bullet { float x=0,y=0,angle=0; int age=0; };
+struct WorldProp { int type=6; float x=0,y=0; bool active=true; };
 HINSTANCE instanceHandle{};
 HWND mainWindow{};
 std::array<int,MAP_W*MAP_W> level{};
 std::vector<Enemy> enemies;
+std::vector<WorldProp> props;
 std::vector<Weapon> weapons;
 std::vector<Bullet> bullets;
 std::vector<std::vector<COLORREF>> bulletSprites;
@@ -37,7 +39,7 @@ std::vector<bool> keyState(256,false);
 std::wstring gameTitle=L"Blockast";
 float playerX=3.5f,playerY=3.5f,playerAngle=0;
 int playerHealth=100,playerArmor=35,ammo=12,weaponIndex=0;
-bool paused=false,started=false,gameOver=false;
+bool paused=false,started=false,gameOver=false,levelComplete=false;
 bool showHud=true,showCrosshair=true,showStartScreen=true;
 bool hudHealth=true,hudAmmo=true,hudArmor=true;
 int hudStyle=0;
@@ -188,7 +190,7 @@ bool loadProject() {
     std::getline(f,gameTitle);
     for(auto& cell:level) f>>cell;
     size_t n=0; f>>n;
-    enemies.clear(); enemies.reserve(std::min<size_t>(n,10000));
+    enemies.clear(); props.clear(); enemies.reserve(std::min<size_t>(n,10000));
     for(size_t i=0;i<std::min<size_t>(n,10000);i++) {
         Enemy e; bool solid=true; float deadTime=0;
         f>>e.type>>e.x>>e.y>>e.hp>>solid;
@@ -196,7 +198,7 @@ bool loadProject() {
         if(e.type==4||e.type==5) {
             e.attackCooldown=25+(int)(i%25);
             enemies.push_back(e);
-        }
+        } else if(e.type==6||e.type==10) props.push_back({e.type,e.x,e.y,e.alive});
     }
     f>>n; weapons.clear();
     for(size_t i=0;i<std::clamp<size_t>(n,1,100);i++) {
@@ -358,6 +360,7 @@ void updateGame() {
     if(keyState['R']){if(!weapons.empty())ammo=weapons[weaponIndex].mag;keyState['R']=false;}
     for(auto& e:enemies)moveEnemy(e);
     updateBullets();
+    for(auto& p:props)if(p.active){float d=std::hypot(playerX-p.x,playerY-p.y);if(d<0.68f){p.active=false;if(p.type==6){playerHealth=std::min(100,playerHealth+30);playAudio(soundHit);}else if(p.type==10){levelComplete=true;gameOver=true;stopMusicLoop();playAudio(soundDefeat);}}}
     previousPadButtons=buttons;
 }
 void renderStartScreen(HDC dc,int w,int h) {
@@ -459,6 +462,19 @@ void renderScene(HDC dc,int w,int sceneH) {
             }
         }
     }
+    for(const auto& p:props)if(p.active){
+        float dx=p.x-playerX,dy=p.y-playerY;
+        float forward=dx*cosf(playerAngle)+dy*sinf(playerAngle);
+        float lateral=dy*cosf(playerAngle)-dx*sinf(playerAngle);
+        if(forward<=0.15f)continue;
+        int center=(int)(w*0.5f+lateral/forward*w*0.68f);
+        if(center<0||center>=w||forward>=depth[center])continue;
+        int size=std::clamp((int)(sceneH/forward*0.10f),5,50);
+        int sy=sceneH/2+size*2;
+        COLORREF color=p.type==6?RGB(90,230,130):RGB(245,190,75);
+        drawOval(dc,center-size/2,sy-size/2,size,size,color);
+        drawOval(dc,center-size/4,sy-size/4,size/2,size/2,RGB(242,235,214));
+    }
     if(!bulletSprites.empty()) {
         const auto& sprite=bulletSprites[(frameNumber/5)%bulletSprites.size()];
         for(const auto& b:bullets) {
@@ -486,8 +502,8 @@ void render(HDC dc,int w,int h) {
     if(!started) {renderStartScreen(dc,w,h);return;}
     if(gameOver) {
         fillRect(dc,0,0,w,h,RGB(18,14,24));
-        drawText(dc,w/2-80,h/2-42,L"FIN DE PARTIDA",RGB(233,145,151),26);
-        drawText(dc,w/2-130,h/2+16,L"Pulsa ENTER para reiniciar",RGB(235,225,210),16);
+        drawText(dc,w/2-(levelComplete?105:80),h/2-42,levelComplete?L"NIVEL COMPLETADO":L"FIN DE PARTIDA",levelComplete?RGB(145,230,174):RGB(233,145,151),26);
+        drawText(dc,w/2-130,h/2+16,L"Pulsa ENTER para volver a jugar",RGB(235,225,210),16);
         return;
     }
     int sceneH=std::max(100,showHud?h-HUD_H:h);
@@ -507,6 +523,7 @@ void resetGame() {
     playerHealth=100;playerArmor=35;ammo=weapons.empty()?12:weapons[0].mag;
     weaponIndex=0;paused=false;gameOver=false;bullets.clear();frameNumber=0;
     for(auto& e:enemies){e.alive=true;e.hp=e.type==5?5.0f:3.0f;e.attackCooldown=25;e.stagger=0;}
+    for(auto& p:props)p.active=true;levelComplete=false;
 }
 LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     switch(message) {
@@ -535,6 +552,7 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
             RAWINPUT raw{};UINT size=sizeof(raw);
             if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,&raw,&size,sizeof(RAWINPUTHEADER))==size&&raw.header.dwType==RIM_TYPEMOUSE){
                 playerAngle+=(float)raw.data.mouse.lLastX*0.0045f;
+                if(mouseCenterScreen.x||mouseCenterScreen.y)SetCursorPos(mouseCenterScreen.x,mouseCenterScreen.y);
                 InvalidateRect(hwnd,nullptr,FALSE);
             }
         }
