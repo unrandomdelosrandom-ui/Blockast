@@ -41,10 +41,14 @@ bool paused=false,started=false,gameOver=false;
 bool showHud=true,showCrosshair=true,showStartScreen=true;
 bool hudHealth=true,hudAmmo=true,hudArmor=true;
 int hudStyle=0;
+int musicBpm=112,musicStyle=0,musicVolume=55,sfxTone=660,sfxDuration=120,sfxWave=0,sfxVolume=48;
+std::array<int,16> musicSteps{1,0,4,0,6,0,4,0,8,0,6,0,4,0,2,0};
+bool musicEnabled=true,musicPlaying=false; ULONGLONG musicResumeFrame=0;
+POINT mouseCenterScreen{};
 COLORREF skyColor=RGB(72,92,139),floorColor=RGB(70,58,56);
 ULONGLONG frameNumber=0,nextShotFrame=0,damageFlashUntil=0;
 bool mouseCaptured=false; WORD previousPadButtons=0;
-std::vector<unsigned char> soundShot,soundHit,soundDefeat,soundDamage,soundMenu;
+std::vector<unsigned char> soundShot,soundHit,soundDefeat,soundDamage,soundMenu,musicTrack;
 
 int tileAt(int x,int y) {
     if(x<0||y<0||x>=MAP_W||y>=MAP_W) return 1;
@@ -84,8 +88,60 @@ void beveledPanel(HDC dc,int x,int y,int w,int h,COLORREF base,COLORREF light,CO
 void put16(std::vector<unsigned char>& b,size_t p,uint16_t v){b[p]=(unsigned char)(v&255);b[p+1]=(unsigned char)(v>>8);}
 void put32(std::vector<unsigned char>& b,size_t p,uint32_t v){for(int i=0;i<4;i++)b[p+i]=(unsigned char)((v>>(i*8))&255);}
 std::vector<unsigned char> makeTone(float startHz,float endHz,int milliseconds,float volume,float grit){const uint32_t rate=22050,samples=rate*(uint32_t)milliseconds/1000,bytes=samples*2;std::vector<unsigned char>b(44+bytes,0);memcpy(b.data(),"RIFF",4);put32(b,4,36+bytes);memcpy(b.data()+8,"WAVEfmt ",8);put32(b,16,16);put16(b,20,1);put16(b,22,1);put32(b,24,rate);put32(b,28,rate*2);put16(b,32,2);put16(b,34,16);memcpy(b.data()+36,"data",4);put32(b,40,bytes);double phase=0;for(uint32_t i=0;i<samples;i++){float t=(float)i/(float)(samples>1?samples-1:1),freq=startHz+(endHz-startHz)*t;phase+=6.28318530718*freq/rate;float env=std::min(1.0f,t*22.0f)*std::pow(std::max(0.0f,1.0f-t),1.4f);float raw=(float)std::sin(phase)+grit*(float)std::sin(phase*2.73);float sample=std::clamp(raw*env*volume,-1.0f,1.0f);int16_t pcm=(int16_t)(sample*32767);put16(b,44+i*2,(uint16_t)pcm);}return b;}
-void initAudio(){soundShot=makeTone(850,240,125,.52f,.18f);soundHit=makeTone(510,290,95,.32f,.08f);soundDefeat=makeTone(340,120,240,.38f,.25f);soundDamage=makeTone(180,95,160,.28f,.2f);soundMenu=makeTone(420,760,190,.25f,.04f);}
-void playAudio(const std::vector<unsigned char>& wave){if(!wave.empty())PlaySoundW(reinterpret_cast<LPCWSTR>(wave.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT);}
+std::vector<unsigned char> makeMusicWav(){
+    const uint32_t rate=22050;
+    musicBpm=std::clamp(musicBpm,60,180);
+    const uint32_t samples=rate*240u/(uint32_t)musicBpm;
+    const uint32_t bytes=samples*2u;
+    std::vector<unsigned char> out(44+bytes,0);
+    memcpy(out.data(),"RIFF",4);put32(out,4,36+bytes);
+    memcpy(out.data()+8,"WAVEfmt ",8);put32(out,16,16);
+    put16(out,20,1);put16(out,22,1);put32(out,24,rate);
+    put32(out,28,rate*2);put16(out,32,2);put16(out,34,16);
+    memcpy(out.data()+36,"data",4);put32(out,40,bytes);
+    const uint32_t stepSamples=std::max(1u,samples/16u);
+    std::vector<double> phase(16,0.0);
+    for(uint32_t i=0;i<samples;i++){
+        uint32_t step=std::min(15u,i/stepSamples);
+        int note=std::clamp(musicSteps[step],0,12);
+        double value=0.0;
+        if(note>0){
+            double freq=261.625565*std::pow(2.0,(note-1)/12.0);
+            phase[step]+=6.28318530718*freq/rate;
+            double p=std::fmod(phase[step],6.28318530718);
+            double wave=musicStyle==1?(2.0/3.14159265359)*std::asin(std::sin(p)):
+                         musicStyle==2?(std::sin(p)>=0?1.0:-1.0):std::sin(p);
+            double local=(double)(i%stepSamples)/(double)stepSamples;
+            double env=std::min(1.0,local*16.0)*std::pow(std::max(0.0,1.0-local),0.45);
+            value+=wave*env*0.55;
+        }
+        if(step%4==0){
+            double t=(double)(i%stepSamples)/(double)stepSamples;
+            value+=std::sin(6.28318530718*(65.0+25.0*t)*(double)i/rate)*std::pow(std::max(0.0,1.0-t),8.0)*0.20;
+        }
+        double amplitude=(double)std::clamp(musicVolume,0,100)/100.0;
+        int16_t pcm=(int16_t)(std::clamp(value*amplitude*0.62,-1.0,1.0)*32767.0);
+        put16(out,44+i*2,(uint16_t)pcm);
+    }
+    return out;
+}
+void initAudio(){
+    soundShot=makeTone((float)sfxTone,(float)sfxTone*0.32f,sfxDuration,(float)sfxVolume/100.0f,sfxWave==2?0.65f:sfxWave==1?0.25f:0.08f);
+    soundHit=makeTone(510,290,95,.32f,.08f);
+    soundDefeat=makeTone(340,120,240,.38f,.25f);
+    soundDamage=makeTone(180,95,160,.28f,.2f);
+    soundMenu=makeTone(420,760,190,.25f,.04f);
+    musicTrack=makeMusicWav();
+}
+void startMusicLoop(){
+    if(!musicEnabled||musicTrack.empty()||musicPlaying)return;
+    PlaySoundW(reinterpret_cast<LPCWSTR>(musicTrack.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_LOOP|SND_NODEFAULT);
+    musicPlaying=true;
+}
+void stopMusicLoop(){if(musicPlaying){PlaySoundW(nullptr,nullptr,0);musicPlaying=false;}}
+void playAudio(const std::vector<unsigned char>& wave){
+    if(!wave.empty()){PlaySoundW(reinterpret_cast<LPCWSTR>(wave.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT);musicPlaying=false;musicResumeFrame=frameNumber+22;}
+}
 void initBulletSprites() {
     bulletSprites.assign(4,std::vector<COLORREF>(SPR*SPR,RGB(0,0,0)));
     for(int f=0;f<4;f++) for(int y=0;y<SPR;y++) for(int x=0;x<SPR;x++) {
@@ -127,6 +183,7 @@ bool loadProject() {
     skyColor=(COLORREF)c1; floorColor=(COLORREF)c2;
     if(version>=4) f>>showHud>>showCrosshair>>showStartScreen;
     if(version>=5) f>>hudStyle>>hudHealth>>hudAmmo>>hudArmor;
+    if(version>=6){f>>musicBpm>>musicStyle>>musicVolume>>sfxTone>>sfxDuration>>sfxWave>>sfxVolume;for(auto&step:musicSteps)f>>step;}
     f.ignore((std::numeric_limits<std::streamsize>::max)(),L'\n');
     std::getline(f,gameTitle);
     for(auto& cell:level) f>>cell;
@@ -227,19 +284,22 @@ void updateBullets() {
     }
 }
 void updateMouseClip(){if(!mouseCaptured||!mainWindow)return;RECT r{};GetClientRect(mainWindow,&r);POINT a{r.left,r.top},b{r.right,r.bottom};ClientToScreen(mainWindow,&a);ClientToScreen(mainWindow,&b);RECT clip{a.x,a.y,b.x,b.y};ClipCursor(&clip);}
-void recenterMouse(){if(!mouseCaptured||!mainWindow)return;RECT r{};GetClientRect(mainWindow,&r);POINT p{(r.left+r.right)/2,(r.top+r.bottom)/2};ClientToScreen(mainWindow,&p);SetCursorPos(p.x,p.y);}
+void recenterMouse(){if(!mouseCaptured||!mainWindow)return;RECT r{};GetClientRect(mainWindow,&r);mouseCenterScreen={(r.left+r.right)/2,(r.top+r.bottom)/2};ClientToScreen(mainWindow,&mouseCenterScreen);SetCursorPos(mouseCenterScreen.x,mouseCenterScreen.y);}
+void updateMouseLook(){if(!mouseCaptured||!mainWindow)return;POINT current{};if(!GetCursorPos(&current))return;int dx=current.x-mouseCenterScreen.x;if(std::abs(dx)>0){playerAngle+=(float)dx*0.0045f;SetCursorPos(mouseCenterScreen.x,mouseCenterScreen.y);} }
 void beginMouseCapture(){if(mouseCaptured||!mainWindow)return;mouseCaptured=true;SetCapture(mainWindow);updateMouseClip();recenterMouse();SetCursor(nullptr);}
 void endMouseCapture(){if(!mouseCaptured)return;mouseCaptured=false;ClipCursor(nullptr);if(GetCapture()==mainWindow)ReleaseCapture();SetCursor(LoadCursorW(nullptr,IDC_ARROW));}
 float stickAxis(SHORT value,SHORT deadZone){if(std::abs((int)value)<deadZone)return 0.0f;float v=value>0?(float)(value-deadZone)/(32767.0f-deadZone):(float)(value+deadZone)/(32768.0f-deadZone);return std::clamp(v,-1.0f,1.0f);}
 void resetGame();
 void updateGame() {
     ++frameNumber;
+    if(started&&!paused&&!gameOver&&mouseCaptured)updateMouseLook();
+    if(started&&!paused&&!gameOver&&!musicPlaying&&musicEnabled&&frameNumber>=musicResumeFrame)startMusicLoop();
     XINPUT_STATE pad{}; bool hasPad=XInputGetState(0,&pad)==ERROR_SUCCESS;
     WORD buttons=hasPad?pad.Gamepad.wButtons:0;
     auto pressed=[&](WORD mask){return (buttons&mask)!=0&&(previousPadButtons&mask)==0;};
     if(!started) {
         if(pressed(XINPUT_GAMEPAD_START)||pressed(XINPUT_GAMEPAD_A)) {
-            started=true;playAudio(soundMenu);beginMouseCapture();
+            started=true;playAudio(soundMenu);beginMouseCapture();musicResumeFrame=frameNumber+24;
         }
         previousPadButtons=buttons;
         return;
@@ -251,7 +311,7 @@ void updateGame() {
     }
     if(pressed(XINPUT_GAMEPAD_BACK)) {
         paused=!paused;
-        if(paused)endMouseCapture();else beginMouseCapture();
+        if(paused){endMouseCapture();stopMusicLoop();}else{beginMouseCapture();musicResumeFrame=frameNumber+8;}
         playAudio(soundMenu);
     }
     if(pressed(XINPUT_GAMEPAD_B)) {
@@ -451,7 +511,7 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         }
         if(gameOver) {if(wp==VK_RETURN)resetGame();return 0;}
         if(wp<256)keyState[wp]=true;
-        if(wp==VK_ESCAPE||wp==VK_RETURN&&paused){if(wp==VK_ESCAPE)paused=!paused;else paused=false;if(paused)endMouseCapture();else beginMouseCapture();playAudio(soundMenu);}
+        if(wp==VK_ESCAPE||wp==VK_RETURN&&paused){if(wp==VK_ESCAPE)paused=!paused;else paused=false;if(paused){endMouseCapture();stopMusicLoop();}else{beginMouseCapture();musicResumeFrame=frameNumber+8;}playAudio(soundMenu);}
         if(paused&&wp==VK_RETURN)resetGame();
         if(wp=='Q'&&weapons.size()>1){weaponIndex=(weaponIndex+1)%(int)weapons.size();ammo=weapons[weaponIndex].mag;}
         if(wp=='R'&&!weapons.empty())ammo=weapons[weaponIndex].mag;
@@ -463,11 +523,7 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         else keyState[VK_SPACE]=true;
         InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_LBUTTONUP: keyState[VK_SPACE]=false;return 0;
-    case WM_INPUT: {
-        UINT size=0;GetRawInputData((HRAWINPUT)lp,RID_INPUT,nullptr,&size,sizeof(RAWINPUTHEADER));
-        if(size>0){std::vector<BYTE> buffer(size);if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,buffer.data(),&size,sizeof(RAWINPUTHEADER))==size){RAWINPUT* raw=(RAWINPUT*)buffer.data();if(raw->header.dwType==RIM_TYPEMOUSE&&started&&!paused&&!gameOver){playerAngle+=(float)raw->data.mouse.lLastX*0.0028f;recenterMouse();InvalidateRect(hwnd,nullptr,FALSE);}}}
-        return DefWindowProcW(hwnd,message,wp,lp);
-    }
+    case WM_INPUT: return DefWindowProcW(hwnd,message,wp,lp);
     case WM_SETFOCUS: if(started&&!paused&&!gameOver)beginMouseCapture();return 0;
     case WM_KILLFOCUS: endMouseCapture();std::fill(keyState.begin(),keyState.end(),false);return 0;
     case WM_SIZE: updateMouseClip();return 0;
@@ -490,11 +546,12 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
 }
 }
 int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,PWSTR,int show) {
-    instanceHandle=hInstance;initBulletSprites();initAudio();
+    instanceHandle=hInstance;initBulletSprites();
     if(!loadProject()) {
         MessageBoxW(nullptr,L"No se encontró un proyecto .blk válido junto a este ejecutable. Exporta el juego desde Blockast y conserva los dos archivos juntos.",L"Blockast",MB_ICONWARNING|MB_OK);
         return 2;
     }
+    initAudio();
     started=!showStartScreen;
     WNDCLASSW cls{};cls.lpfnWndProc=gameProc;cls.hInstance=hInstance;
     cls.lpszClassName=L"BlockastGameWindow";cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
@@ -505,7 +562,6 @@ int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,PWSTR,int show) {
         WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1280,800,
         nullptr,nullptr,hInstance,nullptr);
     if(!mainWindow)return 2;
-    RAWINPUTDEVICE mouseDevice{};mouseDevice.usUsagePage=0x01;mouseDevice.usUsage=0x02;mouseDevice.dwFlags=RIDEV_INPUTSINK;mouseDevice.hwndTarget=mainWindow;RegisterRawInputDevices(&mouseDevice,1,sizeof(mouseDevice));
     SetTimer(mainWindow,1,16,nullptr);
     ShowWindow(mainWindow,show);UpdateWindow(mainWindow);
     MSG message{};
