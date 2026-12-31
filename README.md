@@ -25,6 +25,7 @@ Abre **Menús → Compilar juego a EXE** y elige una ruta. El editor genera dos 
 - `W` / `S`: avanzar y retroceder.
 - `A` / `D`: desplazarse lateralmente.
 - Flechas izquierda/derecha: girar.
+- Ratón: mirar usando el movimiento horizontal centrado; mantener clic izquierdo para disparar; `Esc`: pausar y liberar el cursor.
 - `Espacio`: disparar; `R`: recargar; `Q`: cambiar de arma; `Esc`: pausar.
 - Mando XInput: stick izquierdo para moverse, stick derecho para mirar, gatillo derecho para disparar, `X` para recargar, `Y` para cambiar de arma y `B` para pausar. `A` o `Start` inicia desde el menú.
 
@@ -37,7 +38,7 @@ Abre **Menús → Compilar juego a EXE** y elige una ruta. El editor genera dos 
 - Balas: dibujar sprites de proyectiles, crear/copiar/eliminar fotogramas y previsualizar la animación.
 - Menús: cambiar título, alternar HUD y punto de mira, guardar y exportar el juego.
 - Diseñador UI/HUD: vista previa renovada con temas retro clásico, morado o terminal verde; permite activar/desactivar el HUD, la mira, la vida, la munición y el blindaje, restablecer el diseño, guardar y exportar desde la misma pantalla.
-- Audio: efectos originales sintetizados dentro del runtime, sin archivos externos ni descargas.
+- Audio: nueva pestaña **Audio** con secuenciador melódico de 16 pasos, BPM ajustable, tres formas de onda/instrumentos, volumen musical, editor de efecto (tono, forma, duración y volumen), previsualización y exportación de melodía a WAV. Los ajustes musicales y el efecto configurable se guardan en el `.blk` y se cargan en el runtime.
 - Guardado/carga de proyectos `.blk`.
 
 ## Windows SmartScreen
