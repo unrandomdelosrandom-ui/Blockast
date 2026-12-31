@@ -21,17 +21,17 @@ Abre **Menús → Compilar juego a EXE** y elige una ruta. El editor genera dos 
 
 ## Controles del juego
 
-- Ratón: mover para mirar; mantener clic izquierdo para disparar. `Esc` libera el ratón al pausar.
+- Ratón: entrada relativa Raw Input para mirar de forma continua; mantener clic izquierdo para disparar. `Esc` libera el ratón al pausar. El modo de prueba del editor también permite girar con el ratón.
 - `W` / `S`: avanzar y retroceder.
 - `A` / `D`: desplazarse lateralmente.
 - Flechas izquierda/derecha: girar.
 - Ratón: mirar usando el movimiento horizontal centrado; mantener clic izquierdo para disparar; `Esc`: pausar y liberar el cursor.
 - `Espacio`: disparar; `R`: recargar; `Q`: cambiar de arma; `Esc`: pausar.
-- Mando XInput: stick izquierdo para moverse, stick derecho para mirar, gatillo derecho para disparar, `X` para recargar, `Y` para cambiar de arma y `B` para pausar. `A` o `Start` inicia desde el menú.
+- Mando XInput (busca los cuatro slots habituales): stick izquierdo para moverse, stick derecho para mirar, gatillo derecho para disparar, `X` para recargar, `Y` para cambiar de arma, cruceta para girar y `B` para pausar. `A` o `Start` inicia desde el menú. El modo de prueba del editor también lee XInput.
 
 ## Herramientas del editor
 
-- Mapa: pintar paredes, borrar celdas y colocar objetos.
+- Mapa: pintar paredes, borrar celdas y colocar entidades en la posición pulsada: guardias, enemigos pesados, botiquines que recuperan salud y salidas que completan el nivel.
 - Texturas: pintar una paleta de 12 colores sobre texturas.
 - Diálogos y armas: editar elementos básicos del proyecto.
 - Sprites: dibujar y animar fotogramas de personajes.
