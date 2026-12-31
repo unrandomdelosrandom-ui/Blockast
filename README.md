@@ -21,12 +21,12 @@ Abre **Menús → Compilar juego a EXE** y elige una ruta. El editor genera dos 
 
 ## Controles del juego
 
+- Ratón: mover para mirar; mantener clic izquierdo para disparar. `Esc` libera el ratón al pausar.
 - `W` / `S`: avanzar y retroceder.
-- `A` / `D` o flechas: girar.
-- `Espacio`: disparar proyectiles visibles.
-- `R`: recargar.
-- `Q`: cambiar de arma.
-- `Esc`: pausar.
+- `A` / `D`: desplazarse lateralmente.
+- Flechas izquierda/derecha: girar.
+- `Espacio`: disparar; `R`: recargar; `Q`: cambiar de arma; `Esc`: pausar.
+- Mando XInput: stick izquierdo para moverse, stick derecho para mirar, gatillo derecho para disparar, `X` para recargar, `Y` para cambiar de arma y `B` para pausar. `A` o `Start` inicia desde el menú.
 
 ## Herramientas del editor
 
@@ -36,7 +36,7 @@ Abre **Menús → Compilar juego a EXE** y elige una ruta. El editor genera dos 
 - Sprites: dibujar y animar fotogramas de personajes.
 - Balas: dibujar sprites de proyectiles, crear/copiar/eliminar fotogramas y previsualizar la animación.
 - Menús: cambiar título, alternar HUD y punto de mira, guardar y exportar el juego.
-- Diseñador UI/HUD: aspecto retro clásico, morado o terminal verde; permite mostrar u ocultar salud, munición y armadura.
+- Diseñador UI/HUD: vista previa renovada con temas retro clásico, morado o terminal verde; permite activar/desactivar el HUD, la mira, la vida, la munición y el blindaje, restablecer el diseño, guardar y exportar desde la misma pantalla.
 - Audio: efectos originales sintetizados dentro del runtime, sin archivos externos ni descargas.
 - Guardado/carga de proyectos `.blk`.
 
