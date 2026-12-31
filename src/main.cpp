@@ -40,7 +40,7 @@ void renderAnim(HDC d){rect(d,0,0,640,400,RGB(64,49,43));auto&a=frames[std::clam
 void render(HDC d){RECT r;GetClientRect(view,&r);int w=r.right,h=r.bottom;if(tab==0)renderGame(d,w,h);else if(tab==1)renderMap(d);else if(tab==2)renderTexture(d);else if(tab==7)renderAnim(d);else{rect(d,0,0,w,h,RGB(35,32,55));label(d,20,20,L"BLOCKAST · EDITOR NATIVO",RGB(255,203,61));label(d,20,55,L"Selecciona las herramientas de esta sección para editar el proyecto.");}}
 HWND button(const wchar_t*s,int id,int x,int y,int w=145){HWND h=CreateWindowW(L"BUTTON",s,WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,x,y,w,30,win,(HMENU)(INT_PTR)id,inst,nullptr);controls.push_back(h);return h;}
 HWND input(const wchar_t*s,int id,int x,int y,int w=220){HWND h=CreateWindowW(L"EDIT",s,WS_CHILD|WS_VISIBLE|WS_BORDER|ES_AUTOHSCROLL,x,y,w,28,win,(HMENU)(INT_PTR)id,inst,nullptr);controls.push_back(h);return h;}
-HWND staticText(const wchar_t*s,int x,int y,int w=500){HWND h=CreateWindowW(L"STATIC",s,WS_CHILD|WS_VISIBLE,x,y,w,24,win,nullptr,inst,nullptr);controls.push_back(h);return h;}
+HWND staticText(const std::wstring&s,int x,int y,int w=500){HWND h=CreateWindowW(L"STATIC",s,WS_CHILD|WS_VISIBLE,x,y,w,24,win,nullptr,inst,nullptr);controls.push_back(h);return h;}
 void clearControls(){for(HWND h:controls)if(IsWindow(h))DestroyWindow(h);controls.clear();}
 LRESULT CALLBACK viewProc(HWND h,UINT m,WPARAM w,LPARAM l){if(m==WM_LBUTTONDOWN||m==WM_MOUSEMOVE){if(m==WM_LBUTTONDOWN||(w&MK_LBUTTON))SendMessageW(GetParent(h),WM_APP+1,w,l);return 0;}return CallWindowProcW(oldViewProc,h,m,w,l);}
 void attachView(){if(view){oldViewProc=(WNDPROC)SetWindowLongPtrW(view,GWLP_WNDPROC,(LONG_PTR)viewProc);}}
