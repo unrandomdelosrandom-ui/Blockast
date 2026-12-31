@@ -8,13 +8,38 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      WINDOWS_SIGNING_CERTIFICATE: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE }}
+      WINDOWS_SIGNING_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure
         run: cmake -S . -B build -A x64
-      - name: Build
+      - name: Build editor and game runtime
         run: cmake --build build --config Release
-      - uses: actions/upload-artifact@v4
+      - name: Verify executable outputs
+        shell: pwsh
+        run: |
+          if (!(Test-Path "build/Release/Blockast.exe")) { throw "Editor EXE was not generated" }
+          if (!(Test-Path "build/Release/BlockastGame.exe")) { throw "Game runtime EXE was not generated" }
+      - name: Sign executables when a trusted certificate is configured
+        if: ${{ env.WINDOWS_SIGNING_CERTIFICATE != '' && env.WINDOWS_SIGNING_PASSWORD != '' }}
+        shell: pwsh
+        run: |
+          $certPath = Join-Path $env:RUNNER_TEMP "blockast-signing.pfx"
+          $bytes = [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERTIFICATE)
+          [IO.File]::WriteAllBytes($certPath, $bytes)
+          $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter signtool.exe -Recurse | Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$tool) { throw "SignTool not found in the Windows SDK" }
+          & $tool.FullName sign /fd SHA256 /f $certPath /p $env:WINDOWS_SIGNING_PASSWORD /tr http://timestamp.digicert.com /td SHA256 "build/Release/Blockast.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Signing Blockast.exe failed" }
+          & $tool.FullName sign /fd SHA256 /f $certPath /p $env:WINDOWS_SIGNING_PASSWORD /tr http://timestamp.digicert.com /td SHA256 "build/Release/BlockastGame.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Signing BlockastGame.exe failed" }
+          Remove-Item $certPath -Force
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
         with:
           name: Blockast-Windows-x64
-          path: build/Release/Blockast.exe
+          path: |
+            build/Release/Blockast.exe
+            build/Release/BlockastGame.exe
