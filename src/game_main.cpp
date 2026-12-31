@@ -320,7 +320,7 @@ void updateGame() {
     }
     if(pressed(XINPUT_GAMEPAD_B)) {
         paused=!paused;
-        if(paused)endMouseCapture();else beginMouseCapture();
+        if(paused){endMouseCapture();stopMusicLoop();}else{beginMouseCapture();musicResumeFrame=frameNumber+8;}
         playAudio(soundMenu);
     }
     if(paused) {
@@ -375,6 +375,7 @@ void renderStartScreen(HDC dc,int w,int h) {
     drawText(dc,w/2-120,h/2-18,L"ARCADE EDITION",RGB(220,184,100),20);
     drawText(dc,w/2-130,h/2+44,L"ENTER / CLIC IZQUIERDO PARA JUGAR",RGB(246,239,220),16);
     drawText(dc,w/2-110,h/2+88,L"ESC  ·  SALIR",RGB(160,150,180),14);
+    drawText(dc,w/2-115,h/2+116,controllerConnected?L"MANDO XINPUT DETECTADO":L"WASD + RATÓN",RGB(165,155,185),12);
 }
 void renderHud(HDC dc,int w,int h) {
     const int top=h-HUD_H;
@@ -560,7 +561,7 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     }
     case WM_SETFOCUS: if(started&&!paused&&!gameOver)beginMouseCapture();return 0;
     case WM_KILLFOCUS: endMouseCapture();std::fill(keyState.begin(),keyState.end(),false);return 0;
-    case WM_SIZE: updateMouseClip();return 0;
+    case WM_SIZE: updateMouseClip();if(mouseCaptured)recenterMouse();return 0;
     case WM_CAPTURECHANGED: if(mouseCaptured&&GetCapture()!=hwnd)endMouseCapture();return 0;
     case WM_SETCURSOR: if(mouseCaptured){SetCursor(nullptr);return TRUE;}break;
     case WM_KEYUP: if(wp<256)keyState[wp]=false;return 0;
