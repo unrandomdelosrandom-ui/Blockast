@@ -12,9 +12,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configure
         run: cmake -S . -B build -A x64
-      - name: Build
+      - name: Build editor and game runtime
         run: cmake --build build --config Release
+      - name: Verify executable outputs
+        shell: pwsh
+        run: |
+          if (!(Test-Path "build/Release/Blockast.exe")) { throw "Editor EXE was not generated" }
+          if (!(Test-Path "build/Release/BlockastGame.exe")) { throw "Game runtime EXE was not generated" }
       - uses: actions/upload-artifact@v4
         with:
           name: Blockast-Windows-x64
-          path: build/Release/Blockast.exe
+          path: |
+            build/Release/Blockast.exe
+            build/Release/BlockastGame.exe
