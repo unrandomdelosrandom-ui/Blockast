@@ -18,7 +18,7 @@
 #include <vector>
 
 namespace {
-constexpr int MW=40, CELL=18, PIX=8, TEX=64;
+constexpr int MW=40, CELL=16, PIX=8, TEX=64;
 struct Obj { int type=4; float x=8.5f,y=8.5f,hp=3; bool solid=true; bool alive=true; float deadTime=0; float attackCooldown=0; };
 struct Bullet { float x=0,y=0,angle=0; int age=0; };
 struct Weapon { std::wstring name=L"Pistola"; int type=0,ammo=0,pellets=1,mag=12; float rate=2.5f; COLORREF color=RGB(85,90,102); };
