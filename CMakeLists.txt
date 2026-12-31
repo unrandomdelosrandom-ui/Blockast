@@ -21,7 +21,7 @@ if(WIN32)
 endif()
 
 target_link_libraries(Blockast PRIVATE user32 gdi32 comdlg32)
-target_link_libraries(BlockastGame PRIVATE user32 gdi32 winmm)
+target_link_libraries(BlockastGame PRIVATE user32 gdi32 winmm xinput9_1_0)
 
 if(MSVC)
   foreach(target Blockast BlockastGame)
