@@ -231,6 +231,7 @@ void recenterMouse(){if(!mouseCaptured||!mainWindow)return;RECT r{};GetClientRec
 void beginMouseCapture(){if(mouseCaptured||!mainWindow)return;mouseCaptured=true;SetCapture(mainWindow);updateMouseClip();recenterMouse();SetCursor(nullptr);}
 void endMouseCapture(){if(!mouseCaptured)return;mouseCaptured=false;ClipCursor(nullptr);if(GetCapture()==mainWindow)ReleaseCapture();SetCursor(LoadCursorW(nullptr,IDC_ARROW));}
 float stickAxis(SHORT value,SHORT deadZone){if(std::abs((int)value)<deadZone)return 0.0f;float v=value>0?(float)(value-deadZone)/(32767.0f-deadZone):(float)(value+deadZone)/(32768.0f-deadZone);return std::clamp(v,-1.0f,1.0f);}
+void resetGame();
 void updateGame() {
     ++frameNumber;
     XINPUT_STATE pad{}; bool hasPad=XInputGetState(0,&pad)==ERROR_SUCCESS;
