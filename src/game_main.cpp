@@ -466,7 +466,7 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     case WM_INPUT: {
         UINT size=0;GetRawInputData((HRAWINPUT)lp,RID_INPUT,nullptr,&size,sizeof(RAWINPUTHEADER));
         if(size>0){std::vector<BYTE> buffer(size);if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,buffer.data(),&size,sizeof(RAWINPUTHEADER))==size){RAWINPUT* raw=(RAWINPUT*)buffer.data();if(raw->header.dwType==RIM_TYPEMOUSE&&started&&!paused&&!gameOver){playerAngle+=(float)raw->data.mouse.lLastX*0.0028f;recenterMouse();InvalidateRect(hwnd,nullptr,FALSE);}}}
-        return 0;
+        return DefWindowProcW(hwnd,message,wp,lp);
     }
     case WM_SETFOCUS: if(started&&!paused&&!gameOver)beginMouseCapture();return 0;
     case WM_KILLFOCUS: endMouseCapture();std::fill(keyState.begin(),keyState.end(),false);return 0;
