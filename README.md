@@ -1,6 +1,6 @@
 # Blockast — editor y runtime nativos para Windows
 
-Blockast es una reimplementación inicial en C++20/Win32. El editor nativo permite construir niveles, pintar texturas, definir diálogos y armas, editar sprites y dibujar una animación de proyectiles. El renderizado usa un búfer fuera de pantalla para evitar parpadeos.
+Blockast es una reimplementación inicial en C++20/Win32. El editor nativo permite construir niveles, cargar plantillas de mapa (inicial, laberinto y arena), pintar texturas, definir diálogos y armas, editar sprites y dibujar una animación de efectos de energía. Incluye un diseñador de HUD retro con tres paletas y controles de visibilidad. El runtime añade movimiento sencillo de enemigos, colisiones de proyectiles de arcade, efectos de sonido sintetizados y paredes con patrones. El renderizado usa un búfer fuera de pantalla para evitar parpadeos.
 
 ## Compilar
 
@@ -36,12 +36,14 @@ Abre **Menús → Compilar juego a EXE** y elige una ruta. El editor genera dos 
 - Sprites: dibujar y animar fotogramas de personajes.
 - Balas: dibujar sprites de proyectiles, crear/copiar/eliminar fotogramas y previsualizar la animación.
 - Menús: cambiar título, alternar HUD y punto de mira, guardar y exportar el juego.
+- Diseñador UI/HUD: aspecto retro clásico, morado o terminal verde; permite mostrar u ocultar salud, munición y armadura.
+- Audio: efectos originales sintetizados dentro del runtime, sin archivos externos ni descargas.
 - Guardado/carga de proyectos `.blk`.
 
 ## Windows SmartScreen
 
-Las compilaciones de GitHub Actions no están firmadas con un certificado Authenticode de editor de confianza. Por eso Windows puede mostrar “Windows protegió su PC” al descargar el ejecutable. No se debe desactivar SmartScreen ni ocultar la advertencia. Para eliminarla legítimamente, el editor debe firmar las versiones distribuidas con un certificado de firma de código válido y mantener una reputación de editor reconocida por Windows.
+Las compilaciones siguen sin firmar mientras el propietario no configure un certificado Authenticode de confianza. El workflow admite opcionalmente los secretos `WINDOWS_SIGNING_CERTIFICATE` (PFX en Base64) y `WINDOWS_SIGNING_PASSWORD`; deben configurarse directamente en los secretos del repositorio y nunca compartirse en el código ni en el chat. La firma permite identificar al editor y detectar modificaciones, pero no garantiza que SmartScreen deje de advertir de inmediato: la reputación del editor y la del hash de cada versión también influyen. No se desactiva SmartScreen ni se intenta ocultar su advertencia. La distribución mediante Microsoft Store es la vía más fiable para evitar el aviso.
 
 ## Estado
 
-Esta versión mejora la base nativa y añade un runtime sencillo para exportación. No es todavía una conversión completa de todas las funciones del juego web original. La compilación de CI verifica que ambos ejecutables se generen, pero las pruebas de juego deben hacerse también en un equipo Windows.
+Esta versión mejora la base nativa y añade un runtime arcade y herramientas iniciales de autoría. No es todavía una conversión completa de todas las funciones del juego web original. La compilación de CI verifica que ambos ejecutables se generen, pero las pruebas de juego deben hacerse también en un equipo Windows. El tamaño del paquete se mantiene en función de código y recursos reales, no de datos de relleno.
