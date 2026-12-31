@@ -185,6 +185,7 @@ void fireBullet() {
 void moveEnemy(Enemy& e) {
     if(!e.alive) return;
     float dx=playerX-e.x,dy=playerY-e.y,d=std::hypot(dx,dy);
+    if(e.attackCooldown>0) --e.attackCooldown;
     if(d>11.5f) return;
     if(d<0.92f) {
         if(e.attackCooldown<=0) {
@@ -197,7 +198,6 @@ void moveEnemy(Enemy& e) {
         }
         return;
     }
-    if(e.attackCooldown>0) --e.attackCooldown;
     if(e.stagger>0) { --e.stagger; return; }
     float speed=(e.type==5?0.022f:0.017f);
     float sx=dx/d*speed,sy=dy/d*speed;
@@ -373,7 +373,7 @@ void render(HDC dc,int w,int h) {
         drawText(dc,w/2-130,h/2+16,L"Pulsa ENTER para reiniciar",RGB(235,225,210),16);
         return;
     }
-    int sceneH=std::max(100,h-HUD_H);
+    int sceneH=std::max(100,showHud?h-HUD_H:h);
     renderScene(dc,w,sceneH);
     if(showHud) renderHud(dc,w,h);
     else drawText(dc,12,h-24,L"HUD desactivado  ·  Salud "+std::to_wstring(playerHealth)+L"  ·  Munición "+std::to_wstring(ammo),RGB(235,230,220),14);
