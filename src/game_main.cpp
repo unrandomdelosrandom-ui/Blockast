@@ -2,10 +2,13 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
+#include <mmsystem.h>
 #include "resource.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <sstream>
@@ -39,6 +42,7 @@ bool hudHealth=true,hudAmmo=true,hudArmor=true;
 int hudStyle=0;
 COLORREF skyColor=RGB(72,92,139),floorColor=RGB(70,58,56);
 ULONGLONG frameNumber=0,nextShotFrame=0,damageFlashUntil=0;
+std::vector<unsigned char> soundShot,soundHit,soundDefeat,soundDamage,soundMenu;
 
 int tileAt(int x,int y) {
     if(x<0||y<0||x>=MAP_W||y>=MAP_W) return 1;
@@ -75,6 +79,11 @@ void beveledPanel(HDC dc,int x,int y,int w,int h,COLORREF base,COLORREF light,CO
     fillRect(dc,x,y,w,3,light); fillRect(dc,x,y,3,h,light);
     fillRect(dc,x,y+h-3,w,3,dark); fillRect(dc,x+w-3,y,3,h,dark);
 }
+void put16(std::vector<unsigned char>& b,size_t p,uint16_t v){b[p]=(unsigned char)(v&255);b[p+1]=(unsigned char)(v>>8);}
+void put32(std::vector<unsigned char>& b,size_t p,uint32_t v){for(int i=0;i<4;i++)b[p+i]=(unsigned char)((v>>(i*8))&255);}
+std::vector<unsigned char> makeTone(float startHz,float endHz,int milliseconds,float volume,float grit){const uint32_t rate=22050,samples=rate*(uint32_t)milliseconds/1000,bytes=samples*2;std::vector<unsigned char>b(44+bytes,0);memcpy(b.data(),"RIFF",4);put32(b,4,36+bytes);memcpy(b.data()+8,"WAVEfmt ",8);put32(b,16,16);put16(b,20,1);put16(b,22,1);put32(b,24,rate);put32(b,28,rate*2);put16(b,32,2);put16(b,34,16);memcpy(b.data()+36,"data",4);put32(b,40,bytes);double phase=0;for(uint32_t i=0;i<samples;i++){float t=(float)i/std::max(1u,samples-1),freq=startHz+(endHz-startHz)*t;phase+=6.28318530718*freq/rate;float env=std::min(1.0f,t*22.0f)*std::pow(std::max(0.0f,1.0f-t),1.4f);float raw=(float)std::sin(phase)+grit*(float)std::sin(phase*2.73);float sample=std::clamp(raw*env*volume,-1.0f,1.0f);int16_t pcm=(int16_t)(sample*32767);put16(b,44+i*2,(uint16_t)pcm);}return b;}
+void initAudio(){soundShot=makeTone(850,240,125,.52f,.18f);soundHit=makeTone(510,290,95,.32f,.08f);soundDefeat=makeTone(340,120,240,.38f,.25f);soundDamage=makeTone(180,95,160,.28f,.2f);soundMenu=makeTone(420,760,190,.25f,.04f);}
+void playAudio(const std::vector<unsigned char>& wave){if(!wave.empty())PlaySoundW(reinterpret_cast<LPCWSTR>(wave.data()),nullptr,SND_MEMORY|SND_ASYNC|SND_NODEFAULT);}
 void initBulletSprites() {
     bulletSprites.assign(4,std::vector<COLORREF>(SPR*SPR,RGB(0,0,0)));
     for(int f=0;f<4;f++) for(int y=0;y<SPR;y++) for(int x=0;x<SPR;x++) {
@@ -165,7 +174,7 @@ bool loadProject() {
 }
 void fireBullet() {
     if(weapons.empty()||ammo<=0) return;
-    --ammo;
+    --ammo; playAudio(soundShot);
     int count=std::clamp(weapons[weaponIndex].pellets,1,16);
     for(int i=0;i<count;i++) {
         float spread=(i-(count-1)*.5f)*.018f;
@@ -181,7 +190,7 @@ void moveEnemy(Enemy& e) {
         if(e.attackCooldown<=0) {
             int absorbed=std::min(playerArmor,1);
             playerArmor-=absorbed;
-            playerHealth=std::max(0,playerHealth-(absorbed?1:2));
+            playerHealth=std::max(0,playerHealth-(absorbed?1:2)); playAudio(soundDamage);
             e.attackCooldown=52;
             damageFlashUntil=frameNumber+8;
             if(playerHealth==0) gameOver=true;
@@ -206,7 +215,7 @@ void updateBullets() {
             if(!e.alive) continue;
             if(pointSegmentDistance(e.x,e.y,ox,oy,nx,ny)<0.43f) {
                 e.hp-=1.0f; e.stagger=5;
-                if(e.hp<=0.0f) e.alive=false;
+                if(e.hp<=0.0f){e.alive=false;playAudio(soundDefeat);}else playAudio(soundHit);
                 hit=true; break;
             }
         }
@@ -303,9 +312,12 @@ void renderScene(HDC dc,int w,int sceneH) {
         int wallHeight=std::min(sceneH*3,(int)(sceneH/distance));
         COLORREF c=wall==1?RGB(117,94,143):RGB(105,115,133);
         if(wall==2)c=RGB(132,103,71);
+        float wallU=side?playerY+distance*rayY:playerX+distance*rayX;wallU-=std::floor(wallU);int texU=(int)(wallU*64.0f);
+        if((texU%16)==0)c=RGB((int)(GetRValue(c)*.72),(int)(GetGValue(c)*.72),(int)(GetBValue(c)*.72));
         if(side)c=RGB((int)(GetRValue(c)*0.70),(int)(GetGValue(c)*0.70),(int)(GetBValue(c)*0.70));
         int top=(sceneH-wallHeight)/2;
         fillRect(dc,x,top,1,wallHeight,c);
+        for(int seam=1;seam<4;seam++){int sy=top+(wallHeight*seam)/4;if(sy>=top&&sy<top+wallHeight&&((texU/8+my+mx)%3)==0)fillRect(dc,x,sy,1,1,RGB(36,31,42));}
         if((x%24)==0) fillRect(dc,x,top,1,wallHeight,RGB(14,12,20));
     }
     for(auto& e:enemies) {
@@ -382,13 +394,13 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     switch(message) {
     case WM_KEYDOWN:
         if(!started) {
-            if(wp==VK_RETURN){started=true;InvalidateRect(hwnd,nullptr,FALSE);}
+            if(wp==VK_RETURN){started=true;playAudio(soundMenu);InvalidateRect(hwnd,nullptr,FALSE);}
             else if(wp==VK_ESCAPE){DestroyWindow(hwnd);}
             return 0;
         }
         if(gameOver) {if(wp==VK_RETURN)resetGame();return 0;}
         if(wp<256)keyState[wp]=true;
-        if(wp==VK_ESCAPE)paused=!paused;
+        if(wp==VK_ESCAPE){paused=!paused;playAudio(soundMenu);}
         if(paused&&wp==VK_RETURN)resetGame();
         if(wp=='Q'&&weapons.size()>1){weaponIndex=(weaponIndex+1)%(int)weapons.size();ammo=weapons[weaponIndex].mag;}
         if(wp=='R'&&!weapons.empty())ammo=weapons[weaponIndex].mag;
@@ -410,7 +422,7 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
 }
 }
 int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,PWSTR,int show) {
-    instanceHandle=hInstance;initBulletSprites();
+    instanceHandle=hInstance;initBulletSprites();initAudio();
     if(!loadProject()) {
         MessageBoxW(nullptr,L"No se encontró un proyecto .blk válido junto a este ejecutable. Exporta el juego desde Blockast y conserva los dos archivos juntos.",L"Blockast",MB_ICONWARNING|MB_OK);
         return 2;
