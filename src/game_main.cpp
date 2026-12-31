@@ -410,7 +410,7 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     case WM_ERASEBKGND:return 1;
     case WM_PAINT: {
         PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);RECT r;GetClientRect(hwnd,&r);
-        int w=std::max(1,r.right),h=std::max(1,r.bottom);
+        int w=std::max(1,(int)r.right),h=std::max(1,(int)r.bottom);
         HDC memory=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,w,h);
         HGDIOBJ old=SelectObject(memory,bitmap);
         render(memory,w,h);BitBlt(dc,0,0,w,h,memory,0,0,SRCCOPY);
