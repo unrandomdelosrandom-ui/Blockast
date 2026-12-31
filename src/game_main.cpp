@@ -282,7 +282,6 @@ void updateGame() {
     if(!blocked(nx,playerY))playerX=nx;
     if(!blocked(playerX,ny))playerY=ny;
     bool padFire=hasPad&&pad.Gamepad.bRightTrigger>55;
-    bool padFirePressed=hasPad&&padFire&&previousPadTriggers<=55;
     if((keyState[VK_SPACE]||padFire)&&frameNumber>=nextShotFrame) {
         fireBullet();
         float rate=weapons.empty()?3.0f:weapons[weaponIndex].rate;
@@ -304,39 +303,41 @@ void renderStartScreen(HDC dc,int w,int h) {
     beveledPanel(dc,w/2-250,h/2-140,500,280,RGB(35,30,48),RGB(141,112,178),RGB(8,7,14));
     drawText(dc,w/2-130,h/2-90,gameTitle,RGB(220,190,255),36);
     drawText(dc,w/2-120,h/2-18,L"ARCADE EDITION",RGB(220,184,100),20);
-    drawText(dc,w/2-130,h/2+44,L"PULSA ENTER PARA JUGAR",RGB(246,239,220),18);
+    drawText(dc,w/2-130,h/2+44,L"ENTER / CLIC IZQUIERDO PARA JUGAR",RGB(246,239,220),16);
     drawText(dc,w/2-110,h/2+88,L"ESC  ·  SALIR",RGB(160,150,180),14);
 }
 void renderHud(HDC dc,int w,int h) {
-    int y=h-HUD_H;
-    COLORREF base=RGB(26,24,34),light=RGB(120,105,135),dark=RGB(8,8,14),accent=RGB(215,166,75),textColor=RGB(240,232,215);
+    const int top=h-HUD_H;
+    COLORREF base=RGB(26,24,34),light=RGB(120,105,135),dark=RGB(8,8,14),accent=RGB(215,166,75);
     if(hudStyle==1){base=RGB(35,20,55);light=RGB(155,102,205);dark=RGB(10,6,20);accent=RGB(186,128,255);}
     if(hudStyle==2){base=RGB(18,34,27);light=RGB(91,150,111);dark=RGB(5,15,9);accent=RGB(123,230,151);}
-    fillRect(dc,0,y,w,HUD_H,RGB(5,5,8));
-    beveledPanel(dc,8,y+7,w-16,HUD_H-14,base,light,dark);
-    int left=24,innerY=y+19;
-    if(hudHealth) {
-        drawText(dc,left,innerY,L"HEALTH",accent,14);
-        drawText(dc,left,innerY+25,std::to_wstring(playerHealth),textColor,28);
-        fillRect(dc,left,innerY+62,150,12,RGB(10,9,13));
-        fillRect(dc,left,innerY+62,150*std::clamp(playerHealth,0,100)/100,12,RGB(192,75,82));
+    fillRect(dc,0,top,w,HUD_H,RGB(5,5,8));
+    beveledPanel(dc,8,top+6,w-16,HUD_H-12,base,light,dark);
+    const int labelY=top+18,valueY=top+39;
+    const int center=w/2;
+    const int healthX=24;
+    const int ammoX=std::max(center+170,w-205);
+    if(hudHealth){
+        drawText(dc,healthX,labelY,L"VIDA",accent,14);
+        drawText(dc,healthX,valueY,std::to_wstring(std::clamp(playerHealth,0,100)),RGB(245,242,235),27);
+        fillRect(dc,healthX,valueY+37,150,10,RGB(8,8,12));
+        fillRect(dc,healthX,valueY+37,150*std::clamp(playerHealth,0,100)/100,10,RGB(178,65,76));
     }
-    int center=w/2;
-    beveledPanel(dc,center-58,y+18,116,76,RGB(18,16,24),light,dark);
-    drawOval(dc,center-18,y+32,36,36,RGB(175,137,112));
-    drawOval(dc,center-12,y+38,8,8,RGB(28,24,29));
-    drawOval(dc,center+4,y+38,8,8,RGB(28,24,29));
-    fillRect(dc,center-10,y+57,20,3,RGB(78,39,47));
-    if(hudArmor) {
-        drawText(dc,center-160,y+26,L"ARMOR",accent,13);
-        drawText(dc,center-145,y+49,std::to_wstring(playerArmor),textColor,20);
+    if(hudArmor){
+        drawText(dc,center-190,labelY,L"BLINDAJE",accent,12);
+        drawText(dc,center-175,valueY+4,std::to_wstring(std::clamp(playerArmor,0,100)),RGB(245,242,235),21);
     }
-    if(hudAmmo) {
-        drawText(dc,w-205,innerY,L"AMMO",accent,14);
-        drawText(dc,w-205,innerY+25,std::to_wstring(ammo),textColor,28);
-        if(!weapons.empty()) drawText(dc,w-205,innerY+63,weapons[weaponIndex].name,textColor,13);
+    beveledPanel(dc,center-48,top+15,96,72,RGB(15,13,22),light,dark);
+    drawOval(dc,center-18,top+24,36,36,RGB(175,137,112));
+    drawOval(dc,center-12,top+34,8,8,RGB(28,24,29));
+    drawOval(dc,center+4,top+34,8,8,RGB(28,24,29));
+    fillRect(dc,center-9,top+52,18,3,RGB(78,39,47));
+    if(hudAmmo){
+        drawText(dc,ammoX,labelY,L"MUNICIÓN",accent,14);
+        drawText(dc,ammoX,valueY,std::to_wstring(std::max(0,ammo)),RGB(245,242,235),27);
+        if(!weapons.empty())drawText(dc,ammoX,valueY+39,weapons[weaponIndex].name,RGB(205,195,215),12);
     }
-    drawText(dc,center-75,y+96,L"BLOCKAST  ·  RETRO HUD",RGB(170,160,185),10);
+    drawText(dc,center-53,top+91,L"BLOCKAST",RGB(170,160,185),10);
 }
 void renderScene(HDC dc,int w,int sceneH) {
     fillRect(dc,0,0,w,sceneH,skyColor);
@@ -458,8 +459,9 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         if(!started){started=true;beginMouseCapture();playAudio(soundMenu);}
         else if(gameOver)resetGame();
         else if(paused){paused=false;beginMouseCapture();}
-        else if(frameNumber>=nextShotFrame){fireBullet();nextShotFrame=frameNumber+(ULONGLONG)std::max(1.0f,60.0f/(weapons.empty()?3.0f:weapons[weaponIndex].rate));}
+        else keyState[VK_SPACE]=true;
         InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_LBUTTONUP: keyState[VK_SPACE]=false;return 0;
     case WM_INPUT: {
         UINT size=0;GetRawInputData((HRAWINPUT)lp,RID_INPUT,nullptr,&size,sizeof(RAWINPUTHEADER));
         if(size>0){std::vector<BYTE> buffer(size);if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,buffer.data(),&size,sizeof(RAWINPUTHEADER))==size){RAWINPUT* raw=(RAWINPUT*)buffer.data();if(raw->header.dwType==RIM_TYPEMOUSE&&started&&!paused&&!gameOver){playerAngle+=(float)raw->data.mouse.lLastX*0.0028f;InvalidateRect(hwnd,nullptr,FALSE);}}}
