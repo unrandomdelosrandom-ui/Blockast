@@ -20,7 +20,7 @@ if(WIN32)
   target_sources(BlockastGame PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/Blockast.rc)
 endif()
 
-target_link_libraries(Blockast PRIVATE user32 gdi32 comdlg32 winmm)
+target_link_libraries(Blockast PRIVATE user32 gdi32 comdlg32 winmm xinput9_1_0)
 target_link_libraries(BlockastGame PRIVATE user32 gdi32 winmm xinput9_1_0)
 
 if(MSVC)
