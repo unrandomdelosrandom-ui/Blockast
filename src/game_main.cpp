@@ -43,7 +43,7 @@ bool hudHealth=true,hudAmmo=true,hudArmor=true;
 int hudStyle=0;
 COLORREF skyColor=RGB(72,92,139),floorColor=RGB(70,58,56);
 ULONGLONG frameNumber=0,nextShotFrame=0,damageFlashUntil=0;
-bool mouseCaptured=false; WORD previousPadButtons=0; BYTE previousPadTriggers=0;
+bool mouseCaptured=false; WORD previousPadButtons=0;
 std::vector<unsigned char> soundShot,soundHit,soundDefeat,soundDamage,soundMenu;
 
 int tileAt(int x,int y) {
@@ -227,7 +227,8 @@ void updateBullets() {
     }
 }
 void updateMouseClip(){if(!mouseCaptured||!mainWindow)return;RECT r{};GetClientRect(mainWindow,&r);POINT a{r.left,r.top},b{r.right,r.bottom};ClientToScreen(mainWindow,&a);ClientToScreen(mainWindow,&b);RECT clip{a.x,a.y,b.x,b.y};ClipCursor(&clip);}
-void beginMouseCapture(){if(mouseCaptured||!mainWindow)return;mouseCaptured=true;SetCapture(mainWindow);updateMouseClip();SetCursor(nullptr);}
+void recenterMouse(){if(!mouseCaptured||!mainWindow)return;RECT r{};GetClientRect(mainWindow,&r);POINT p{(r.left+r.right)/2,(r.top+r.bottom)/2};ClientToScreen(mainWindow,&p);SetCursorPos(p.x,p.y);}
+void beginMouseCapture(){if(mouseCaptured||!mainWindow)return;mouseCaptured=true;SetCapture(mainWindow);updateMouseClip();recenterMouse();SetCursor(nullptr);}
 void endMouseCapture(){if(!mouseCaptured)return;mouseCaptured=false;ClipCursor(nullptr);if(GetCapture()==mainWindow)ReleaseCapture();SetCursor(LoadCursorW(nullptr,IDC_ARROW));}
 float stickAxis(SHORT value,SHORT deadZone){if(std::abs((int)value)<deadZone)return 0.0f;float v=value>0?(float)(value-deadZone)/(32767.0f-deadZone):(float)(value+deadZone)/(32768.0f-deadZone);return std::clamp(v,-1.0f,1.0f);}
 void updateGame() {
@@ -291,7 +292,6 @@ void updateGame() {
     for(auto& e:enemies)moveEnemy(e);
     updateBullets();
     previousPadButtons=buttons;
-    previousPadTriggers=hasPad?pad.Gamepad.bRightTrigger:0;
 }
 void renderStartScreen(HDC dc,int w,int h) {
     fillRect(dc,0,0,w,h,RGB(16,14,25));
@@ -450,21 +450,21 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         }
         if(gameOver) {if(wp==VK_RETURN)resetGame();return 0;}
         if(wp<256)keyState[wp]=true;
-        if(wp==VK_ESCAPE){paused=!paused;if(paused)endMouseCapture();else beginMouseCapture();playAudio(soundMenu);}
+        if(wp==VK_ESCAPE||wp==VK_RETURN&&paused){if(wp==VK_ESCAPE)paused=!paused;else paused=false;if(paused)endMouseCapture();else beginMouseCapture();playAudio(soundMenu);}
         if(paused&&wp==VK_RETURN)resetGame();
         if(wp=='Q'&&weapons.size()>1){weaponIndex=(weaponIndex+1)%(int)weapons.size();ammo=weapons[weaponIndex].mag;}
         if(wp=='R'&&!weapons.empty())ammo=weapons[weaponIndex].mag;
         return 0;
     case WM_LBUTTONDOWN:
         if(!started){started=true;beginMouseCapture();playAudio(soundMenu);}
-        else if(gameOver)resetGame();
+        else if(gameOver){resetGame();beginMouseCapture();}
         else if(paused){paused=false;beginMouseCapture();}
         else keyState[VK_SPACE]=true;
         InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_LBUTTONUP: keyState[VK_SPACE]=false;return 0;
     case WM_INPUT: {
         UINT size=0;GetRawInputData((HRAWINPUT)lp,RID_INPUT,nullptr,&size,sizeof(RAWINPUTHEADER));
-        if(size>0){std::vector<BYTE> buffer(size);if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,buffer.data(),&size,sizeof(RAWINPUTHEADER))==size){RAWINPUT* raw=(RAWINPUT*)buffer.data();if(raw->header.dwType==RIM_TYPEMOUSE&&started&&!paused&&!gameOver){playerAngle+=(float)raw->data.mouse.lLastX*0.0028f;InvalidateRect(hwnd,nullptr,FALSE);}}}
+        if(size>0){std::vector<BYTE> buffer(size);if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,buffer.data(),&size,sizeof(RAWINPUTHEADER))==size){RAWINPUT* raw=(RAWINPUT*)buffer.data();if(raw->header.dwType==RIM_TYPEMOUSE&&started&&!paused&&!gameOver){playerAngle+=(float)raw->data.mouse.lLastX*0.0028f;recenterMouse();InvalidateRect(hwnd,nullptr,FALSE);}}}
         return 0;
     }
     case WM_SETFOCUS: if(started&&!paused&&!gameOver)beginMouseCapture();return 0;
