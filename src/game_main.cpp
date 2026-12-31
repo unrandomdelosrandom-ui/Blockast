@@ -3,6 +3,7 @@
 #define _UNICODE
 #include <windows.h>
 #include <mmsystem.h>
+#include <Xinput.h>
 #include "resource.h"
 #include <algorithm>
 #include <array>
@@ -42,6 +43,7 @@ bool hudHealth=true,hudAmmo=true,hudArmor=true;
 int hudStyle=0;
 COLORREF skyColor=RGB(72,92,139),floorColor=RGB(70,58,56);
 ULONGLONG frameNumber=0,nextShotFrame=0,damageFlashUntil=0;
+bool mouseCaptured=false; WORD previousPadButtons=0; BYTE previousPadTriggers=0;
 std::vector<unsigned char> soundShot,soundHit,soundDefeat,soundDamage,soundMenu;
 
 int tileAt(int x,int y) {
@@ -224,26 +226,73 @@ void updateBullets() {
         else {it->x=nx;it->y=ny;++it;}
     }
 }
+void updateMouseClip(){if(!mouseCaptured||!mainWindow)return;RECT r{};GetClientRect(mainWindow,&r);POINT a{r.left,r.top},b{r.right,r.bottom};ClientToScreen(mainWindow,&a);ClientToScreen(mainWindow,&b);RECT clip{a.x,a.y,b.x,b.y};ClipCursor(&clip);}
+void beginMouseCapture(){if(mouseCaptured||!mainWindow)return;mouseCaptured=true;SetCapture(mainWindow);updateMouseClip();SetCursor(nullptr);}
+void endMouseCapture(){if(!mouseCaptured)return;mouseCaptured=false;ClipCursor(nullptr);if(GetCapture()==mainWindow)ReleaseCapture();SetCursor(LoadCursorW(nullptr,IDC_ARROW));}
+float stickAxis(SHORT value,SHORT deadZone){if(std::abs((int)value)<deadZone)return 0.0f;float v=value>0?(float)(value-deadZone)/(32767.0f-deadZone):(float)(value+deadZone)/(32768.0f-deadZone);return std::clamp(v,-1.0f,1.0f);}
 void updateGame() {
     ++frameNumber;
-    if(!started||paused||gameOver) return;
+    XINPUT_STATE pad{}; bool hasPad=XInputGetState(0,&pad)==ERROR_SUCCESS;
+    WORD buttons=hasPad?pad.Gamepad.wButtons:0;
+    auto pressed=[&](WORD mask){return (buttons&mask)!=0&&(previousPadButtons&mask)==0;};
+    if(!started) {
+        if(pressed(XINPUT_GAMEPAD_START)||pressed(XINPUT_GAMEPAD_A)) {
+            started=true;playAudio(soundMenu);beginMouseCapture();
+        }
+        previousPadButtons=buttons;
+        return;
+    }
+    if(gameOver) {
+        if(pressed(XINPUT_GAMEPAD_A)||pressed(XINPUT_GAMEPAD_START))resetGame();
+        previousPadButtons=buttons;
+        return;
+    }
+    if(pressed(XINPUT_GAMEPAD_BACK)) {
+        paused=!paused;
+        if(paused)endMouseCapture();else beginMouseCapture();
+        playAudio(soundMenu);
+    }
+    if(pressed(XINPUT_GAMEPAD_B)) {
+        paused=!paused;
+        if(paused)endMouseCapture();else beginMouseCapture();
+        playAudio(soundMenu);
+    }
+    if(paused) {
+        if(pressed(XINPUT_GAMEPAD_A)||pressed(XINPUT_GAMEPAD_START))resetGame();
+        previousPadButtons=buttons;
+        return;
+    }
     const float turn=0.052f,step=0.070f;
-    if(keyState[VK_LEFT]||keyState['A']) playerAngle-=turn;
-    if(keyState[VK_RIGHT]||keyState['D']) playerAngle+=turn;
+    if(keyState[VK_LEFT])playerAngle-=turn;
+    if(keyState[VK_RIGHT])playerAngle+=turn;
     float forward=(keyState['W']?1.0f:0.0f)-(keyState['S']?1.0f:0.0f);
     float side=(keyState['D']?1.0f:0.0f)-(keyState['A']?1.0f:0.0f);
+    float padForward=0.0f,padSide=0.0f;
+    if(hasPad) {
+        padForward=stickAxis(pad.Gamepad.sThumbLY,XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+        padSide=stickAxis(pad.Gamepad.sThumbLX,XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+        playerAngle+=stickAxis(pad.Gamepad.sThumbRX,XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE)*0.065f;
+        if(pressed(XINPUT_GAMEPAD_X)&&!weapons.empty())ammo=weapons[weaponIndex].mag;
+        if(pressed(XINPUT_GAMEPAD_Y)&&weapons.size()>1){weaponIndex=(weaponIndex+1)%(int)weapons.size();ammo=weapons[weaponIndex].mag;}
+    }
+    forward=std::clamp(forward+padForward,-1.0f,1.0f);
+    side=std::clamp(side+padSide,-1.0f,1.0f);
     float nx=playerX+cosf(playerAngle)*step*forward-sinf(playerAngle)*step*side;
     float ny=playerY+sinf(playerAngle)*step*forward+cosf(playerAngle)*step*side;
-    if(!blocked(nx,playerY)) playerX=nx;
-    if(!blocked(playerX,ny)) playerY=ny;
-    if(keyState[VK_SPACE]&&frameNumber>=nextShotFrame) {
+    if(!blocked(nx,playerY))playerX=nx;
+    if(!blocked(playerX,ny))playerY=ny;
+    bool padFire=hasPad&&pad.Gamepad.bRightTrigger>55;
+    bool padFirePressed=hasPad&&padFire&&previousPadTriggers<=55;
+    if((keyState[VK_SPACE]||padFire)&&frameNumber>=nextShotFrame) {
         fireBullet();
         float rate=weapons.empty()?3.0f:weapons[weaponIndex].rate;
         nextShotFrame=frameNumber+(ULONGLONG)std::max(1.0f,60.0f/rate);
     }
-    if(keyState['R']) { ammo=weapons[weaponIndex].mag; keyState['R']=false; }
-    for(auto& e:enemies) moveEnemy(e);
+    if(keyState['R']){if(!weapons.empty())ammo=weapons[weaponIndex].mag;keyState['R']=false;}
+    for(auto& e:enemies)moveEnemy(e);
     updateBullets();
+    previousPadButtons=buttons;
+    previousPadTriggers=hasPad?pad.Gamepad.bRightTrigger:0;
 }
 void renderStartScreen(HDC dc,int w,int h) {
     fillRect(dc,0,0,w,h,RGB(16,14,25));
@@ -394,17 +443,33 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
     switch(message) {
     case WM_KEYDOWN:
         if(!started) {
-            if(wp==VK_RETURN){started=true;playAudio(soundMenu);InvalidateRect(hwnd,nullptr,FALSE);}
+            if(wp==VK_RETURN){started=true;playAudio(soundMenu);beginMouseCapture();InvalidateRect(hwnd,nullptr,FALSE);}
             else if(wp==VK_ESCAPE){DestroyWindow(hwnd);}
             return 0;
         }
         if(gameOver) {if(wp==VK_RETURN)resetGame();return 0;}
         if(wp<256)keyState[wp]=true;
-        if(wp==VK_ESCAPE){paused=!paused;playAudio(soundMenu);}
+        if(wp==VK_ESCAPE){paused=!paused;if(paused)endMouseCapture();else beginMouseCapture();playAudio(soundMenu);}
         if(paused&&wp==VK_RETURN)resetGame();
         if(wp=='Q'&&weapons.size()>1){weaponIndex=(weaponIndex+1)%(int)weapons.size();ammo=weapons[weaponIndex].mag;}
         if(wp=='R'&&!weapons.empty())ammo=weapons[weaponIndex].mag;
         return 0;
+    case WM_LBUTTONDOWN:
+        if(!started){started=true;beginMouseCapture();playAudio(soundMenu);}
+        else if(gameOver)resetGame();
+        else if(paused){paused=false;beginMouseCapture();}
+        else if(frameNumber>=nextShotFrame){fireBullet();nextShotFrame=frameNumber+(ULONGLONG)std::max(1.0f,60.0f/(weapons.empty()?3.0f:weapons[weaponIndex].rate));}
+        InvalidateRect(hwnd,nullptr,FALSE);return 0;
+    case WM_INPUT: {
+        UINT size=0;GetRawInputData((HRAWINPUT)lp,RID_INPUT,nullptr,&size,sizeof(RAWINPUTHEADER));
+        if(size>0){std::vector<BYTE> buffer(size);if(GetRawInputData((HRAWINPUT)lp,RID_INPUT,buffer.data(),&size,sizeof(RAWINPUTHEADER))==size){RAWINPUT* raw=(RAWINPUT*)buffer.data();if(raw->header.dwType==RIM_TYPEMOUSE&&started&&!paused&&!gameOver){playerAngle+=(float)raw->data.mouse.lLastX*0.0028f;InvalidateRect(hwnd,nullptr,FALSE);}}}
+        return 0;
+    }
+    case WM_SETFOCUS: if(started&&!paused&&!gameOver)beginMouseCapture();return 0;
+    case WM_KILLFOCUS: endMouseCapture();std::fill(keyState.begin(),keyState.end(),false);return 0;
+    case WM_SIZE: updateMouseClip();return 0;
+    case WM_CAPTURECHANGED: if(mouseCaptured&&GetCapture()!=hwnd)endMouseCapture();return 0;
+    case WM_SETCURSOR: if(mouseCaptured){SetCursor(nullptr);return TRUE;}break;
     case WM_KEYUP: if(wp<256)keyState[wp]=false;return 0;
     case WM_TIMER: updateGame();InvalidateRect(hwnd,nullptr,FALSE);return 0;
     case WM_ERASEBKGND:return 1;
@@ -416,7 +481,7 @@ LRESULT CALLBACK gameProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
         render(memory,w,h);BitBlt(dc,0,0,w,h,memory,0,0,SRCCOPY);
         SelectObject(memory,old);DeleteObject(bitmap);DeleteDC(memory);EndPaint(hwnd,&ps);return 0;
     }
-    case WM_DESTROY:KillTimer(hwnd,1);PostQuitMessage(0);return 0;
+    case WM_DESTROY:KillTimer(hwnd,1);endMouseCapture();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(hwnd,message,wp,lp);
 }
@@ -437,6 +502,7 @@ int WINAPI wWinMain(HINSTANCE hInstance,HINSTANCE,PWSTR,int show) {
         WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1280,800,
         nullptr,nullptr,hInstance,nullptr);
     if(!mainWindow)return 2;
+    RAWINPUTDEVICE mouseDevice{};mouseDevice.usUsagePage=0x01;mouseDevice.usUsage=0x02;mouseDevice.dwFlags=RIDEV_INPUTSINK;mouseDevice.hwndTarget=mainWindow;RegisterRawInputDevices(&mouseDevice,1,sizeof(mouseDevice));
     SetTimer(mainWindow,1,16,nullptr);
     ShowWindow(mainWindow,show);UpdateWindow(mainWindow);
     MSG message{};
